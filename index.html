@@ -1,0 +1,160 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="Monster">
+  <meta name="theme-color" content="#0d0919">
+  <meta name="robots" content="noindex, nofollow">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="apple-touch-icon" href="icon-180.png">
+  <link rel="icon" href="icon-192.png">
+  <title>Monster</title>
+  <style>
+    :root { color-scheme: dark; --pink: #f559b8; --violet: #bd73ff; }
+    * { box-sizing: border-box; }
+    html, body { margin: 0; min-height: 100%; background: #0d0919; color: #fff; }
+    body { font: 16px/1.5 -apple-system, system-ui, sans-serif; display: flex; align-items: center; justify-content: center;
+      min-height: 100vh; padding: calc(env(safe-area-inset-top) + 24px) 24px calc(env(safe-area-inset-bottom) + 24px);
+      background: radial-gradient(circle at 20% 0%, rgba(189, 115, 255, .18), transparent 55%), #0d0919; }
+    main { width: 100%; max-width: 380px; display: flex; flex-direction: column; align-items: center; gap: 14px; text-align: center; }
+    img { width: 84px; height: 84px; border-radius: 20px; }
+    h1 { margin: 0; font-size: 26px; }
+    p { margin: 0; color: rgba(255, 255, 255, .7); }
+    form { width: 100%; display: flex; flex-direction: column; gap: 10px; margin-top: 8px; }
+    input { font: 600 20px ui-monospace, Menlo, monospace; letter-spacing: 2px; text-align: center; direction: ltr; color: #fff;
+      background: #1a1428; border: 1px solid rgba(255, 255, 255, .15); border-radius: 14px; padding: 14px; width: 100%; }
+    input:focus { outline: 2px solid var(--violet); }
+    button { font: 700 18px -apple-system, system-ui, sans-serif; color: #fff; border: 0; border-radius: 14px; padding: 14px;
+      background: linear-gradient(135deg, var(--pink), var(--violet)); }
+    button:disabled { opacity: .5; }
+    #err { color: #ff8d8d; min-height: 1.5em; }
+    .small { font-size: 13px; }
+  </style>
+</head>
+<body>
+  <main>
+    <img src="icon-192.png" alt="">
+    <h1>Monster</h1>
+    <p>هاد المكان خاص. اكتب الرمز السري لتفوت.</p>
+    <form id="form" autocomplete="off">
+      <input id="code" inputmode="text" autocapitalize="characters" autocorrect="off" spellcheck="false" placeholder="XXXX-XXXX-XXXX-XXXX" aria-label="الرمز السري">
+      <button id="go">افتح</button>
+    </form>
+    <p id="err" role="alert"></p>
+    <p class="small">بتكتبه مرة وحدة بس، والآيفون بيتذكّره. إذا حطّيت Monster عالشاشة الرئيسية، بيطلبه كمان مرة وحدة من الأيقونة.</p>
+  </main>
+  <script>
+  (function () {
+    'use strict';
+    var $ = function (id) { return document.getElementById(id); };
+    var bytes = function (s) { return Uint8Array.from(atob(s), function (c) { return c.charCodeAt(0); }); };
+
+    // the key that opens the site's locked files, kept on this phone (IndexedDB "monster-lock"), never sent anywhere
+    function db() {
+      return new Promise(function (ok, fail) {
+        var r = indexedDB.open('monster-lock', 1);
+        r.onupgradeneeded = function () { r.result.createObjectStore('k'); };
+        r.onsuccess = function () { ok(r.result); };
+        r.onerror = function () { fail(r.error); };
+      });
+    }
+    function getKey() {
+      return db().then(function (d) {
+        return new Promise(function (ok) {
+          var r = d.transaction('k').objectStore('k').get('key');
+          r.onsuccess = function () { ok(r.result || null); };
+          r.onerror = function () { ok(null); };
+        });
+      }).catch(function () { return null; });
+    }
+    function putKey(key) {
+      return db().then(function (d) {
+        return new Promise(function (ok, fail) {
+          var t = d.transaction('k', 'readwrite');
+          t.objectStore('k').put(key, 'key');
+          t.oncomplete = function () { ok(); };
+          t.onerror = function () { fail(t.error); };
+        });
+      });
+    }
+
+    var sw = navigator.serviceWorker;
+    if (!sw || !window.crypto || !crypto.subtle) {
+      $('err').textContent = 'هاد المتصفح ما بيشغّل Monster. افتحه من سفاري على آيفون فيه iOS 17 أو أحدث.';
+      $('go').disabled = true;
+      return;
+    }
+    sw.register('sw.js');
+    function controlled() {
+      return sw.ready.then(function () {
+        if (sw.controller) return;
+        return new Promise(function (ok) {
+          sw.addEventListener('controllerchange', function () { ok(); }, { once: true });
+          setTimeout(ok, 6000);
+        });
+      });
+    }
+
+    // the key is on this phone: the service worker opens the site
+    function enter() {
+      return controlled().then(function () {
+        if (!sw.controller) { $('err').textContent = 'ما قدرت افتح. سكّر الصفحة وارجع افتحها.'; return; }
+        return new Promise(function (ok) {
+          var ch = new MessageChannel();
+          ch.port1.onmessage = function (m) { ok(m.data); };
+          sw.controller.postMessage({ type: 'unlocked' }, [ch.port2]);
+          setTimeout(function () { ok(null); }, 8000);
+        }).then(function (a) {
+          var last = +(sessionStorage.getItem('monster-entering') || 0);
+          if (!a || !a.ok || Date.now() - last < 15000) {
+            $('err').textContent = 'ما قدرت افتح' + (a && a.error ? ': ' + a.error : '.') + ' جرّب كمان مرة.';
+            sessionStorage.removeItem('monster-entering');
+            return;
+          }
+          sessionStorage.setItem('monster-entering', String(Date.now()));
+          location.reload();
+        });
+      });
+    }
+
+    getKey().then(function (k) { if (k) enter(); });
+
+    $('form').addEventListener('submit', function (ev) {
+      ev.preventDefault();
+      var code = $('code').value.toUpperCase().replace(/[^A-Z0-9]/g, '');
+      if (!code) return;
+      $('go').disabled = true;
+      $('err').textContent = 'لحظة…';
+      fetch('lock.json', { cache: 'no-cache' }).then(function (r) {
+        if (!r.ok) throw new Error('lock ' + r.status);
+        return r.json();
+      }).then(function (lock) {
+        return crypto.subtle.importKey('raw', new TextEncoder().encode(code), 'PBKDF2', false, ['deriveKey']).then(function (base) {
+          return crypto.subtle.deriveKey({ name: 'PBKDF2', salt: bytes(lock.salt), iterations: lock.iter, hash: 'SHA-256' },
+            base, { name: 'AES-GCM', length: 256 }, false, ['decrypt']);
+        }).then(function (kek) {
+          return crypto.subtle.decrypt({ name: 'AES-GCM', iv: bytes(lock.wrapIv) }, kek, bytes(lock.wrapped)).catch(function () { return null; });
+        });
+      }).then(function (raw) {
+        if (!raw) {
+          $('err').textContent = 'الرمز غلط. جرّب كمان مرة.';
+          $('go').disabled = false;
+          return;
+        }
+        return crypto.subtle.importKey('raw', raw, 'AES-GCM', false, ['decrypt']).then(putKey).then(function () {
+          $('err').textContent = '';
+          return enter();
+        });
+      }).catch(function (err) {
+        $('err').textContent = 'ما قدرت افتح: ' + err + '. اتصل بالنت وجرّب كمان مرة.';
+        $('go').disabled = false;
+      });
+    });
+  })();
+  </script>
+</body>
+</html>
