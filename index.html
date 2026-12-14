@@ -25,13 +25,17 @@
     h1 { margin: 0; font-size: 26px; }
     p { margin: 0; color: rgba(255, 255, 255, .7); }
     form { width: 100%; display: flex; flex-direction: column; gap: 10px; margin-top: 8px; }
-    input { font: 600 20px ui-monospace, Menlo, monospace; letter-spacing: 2px; text-align: center; direction: ltr; color: #fff;
+    input { font: 600 18px ui-monospace, Menlo, monospace; letter-spacing: 1px; text-align: center; direction: ltr; color: #fff;
       background: #1a1428; border: 1px solid rgba(255, 255, 255, .15); border-radius: 14px; padding: 14px; width: 100%; }
     input:focus { outline: 2px solid var(--violet); }
     button { font: 700 18px -apple-system, system-ui, sans-serif; color: #fff; border: 0; border-radius: 14px; padding: 14px;
       background: linear-gradient(135deg, var(--pink), var(--violet)); }
     button:disabled { opacity: .5; }
     #err { color: #ff8d8d; min-height: 1.5em; }
+    .who { position: absolute; width: 1px; height: 1px; opacity: 0; pointer-events: none; }
+    .row { position: relative; }
+    .row input { padding-left: 52px; padding-right: 52px; }
+    .show { position: absolute; left: 6px; top: 50%; transform: translateY(-50%); background: none; padding: 8px; font-size: 20px; }
     .small { font-size: 13px; }
   </style>
 </head>
@@ -40,8 +44,14 @@
     <img src="icon-192.png" alt="">
     <h1>Monster</h1>
     <p>هاد المكان خاص. اكتب الرمز السري لتفوت.</p>
-    <form id="form" autocomplete="off">
-      <input id="code" inputmode="text" autocapitalize="characters" autocorrect="off" spellcheck="false" placeholder="XXXX-XXXX-XXXX-XXXX" aria-label="الرمز السري">
+    <form id="form" method="post" action="./">
+      <!-- for the iPhone's passwords (it keeps the code under "Monster", and fills it in with Face ID) -->
+      <input type="text" name="username" autocomplete="username" value="Monster" class="who" tabindex="-1" aria-hidden="true" readonly>
+      <div class="row">
+        <input id="code" name="password" type="password" autocomplete="current-password" autocapitalize="characters" autocorrect="off"
+          spellcheck="false" placeholder="XXXX-XXXX-XXXX-XXXX" aria-label="الرمز السري">
+        <button type="button" id="show" class="show" aria-label="ورجيني الرمز">👁</button>
+      </div>
       <button id="go">افتح</button>
     </form>
     <p id="err" role="alert"></p>
@@ -122,6 +132,10 @@
     }
 
     getKey().then(function (k) { if (k) enter(); });
+
+    $('show').addEventListener('click', function () {
+      $('code').type = $('code').type === 'password' ? 'text' : 'password';
+    });
 
     $('form').addEventListener('submit', function (ev) {
       ev.preventDefault();
