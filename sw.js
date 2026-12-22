@@ -7,7 +7,7 @@
  */
 'use strict';
 
-const VERSION = '2fd65020fcf8';
+const VERSION = '9e5d58463721';
 const PLAIN = 'monster-plain-' + VERSION;
 const PLAIN_FILES = ['./', 'lock.json', 'bundle.bin', 'manifest.webmanifest', 'icon-180.png', 'icon-192.png', 'icon-512.png'];
 const SCOPE = new URL(self.registration.scope);
@@ -68,13 +68,15 @@ function opened() {
 self.addEventListener('fetch', (ev) => {
   const req = ev.request;
   const url = new URL(req.url);
-  if (req.method !== 'GET' || url.origin !== SCOPE.origin || !url.pathname.startsWith(SCOPE.pathname)) return;
+  if (req.method !== 'GET' || url.origin !== SCOPE.origin) return;
   ev.respondWith((async () => {
     const s = await opened();
     if (s) {
       const r = await s.handle(ev);
       if (r) return r;
     }
+    // (a game's own file asked for from the top of the address: answered above)
+    if (!url.pathname.startsWith(SCOPE.pathname)) return fetch(req);
     // locked, or one of the open files (the locked page, its icons, the engines' lists)
     const rel = url.pathname.slice(SCOPE.pathname.length);
     const c = await caches.open(PLAIN);
