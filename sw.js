@@ -7,7 +7,7 @@
  */
 'use strict';
 
-const VERSION = 'c7357a73be17';
+const VERSION = '754cb15f3d1c';
 const PLAIN = 'monster-plain-' + VERSION;
 const PLAIN_FILES = ['./', 'lock.json', 'bundle.bin', 'manifest.webmanifest', 'icon-180.png', 'icon-192.png', 'icon-512.png'];
 const SCOPE = new URL(self.registration.scope);
