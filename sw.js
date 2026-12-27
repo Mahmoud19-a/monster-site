@@ -7,13 +7,26 @@
  */
 'use strict';
 
-const VERSION = '480ea6ad2d33';
+const VERSION = '8e9b425b7884';
+// (what belongs to this version: bundle.bin's SHA-256, and the lock's own number for it)
+const BUNDLE = 'VGZHuTVUhbqjsSsaYkx7E7ro0G8rxbTmTfsp4KEVJGQ=', IV = 'T0nwuCWJeOqpRvxC';
 const PLAIN = 'monster-plain-' + VERSION;
 const PLAIN_FILES = ['./', 'lock.json', 'bundle.bin', 'manifest.webmanifest', 'icon-180.png', 'icon-192.png', 'icon-512.png'];
 const SCOPE = new URL(self.registration.scope);
 
+/** All of one version came? While a new one is being put on the site, a file of the old one can still be given: then this
+ *  version is not taken yet (the phone keeps the one it has, and asks again later). */
+async function whole() {
+  const c = await caches.open(PLAIN);
+  const sum = new Uint8Array(await crypto.subtle.digest('SHA-256', await (await c.match('bundle.bin')).arrayBuffer()));
+  const lock = await (await c.match('lock.json')).json();
+  if (btoa(String.fromCharCode(...sum)) === BUNDLE && lock.bundleIv === IV) return;
+  await caches.delete(PLAIN);
+  throw new Error('Monster: files of two versions');
+}
+
 self.addEventListener('install', (ev) => {
-  ev.waitUntil(caches.open(PLAIN).then((c) => c.addAll(PLAIN_FILES.map((p) => new Request(p, { cache: 'reload' })))).then(() => self.skipWaiting()));
+  ev.waitUntil(caches.open(PLAIN).then((c) => c.addAll(PLAIN_FILES.map((p) => new Request(p, { cache: 'reload' })))).then(whole).then(() => self.skipWaiting()));
 });
 
 self.addEventListener('activate', (ev) => {
@@ -40,7 +53,7 @@ function key() {
 
 async function plainFile(name) {
   const c = await caches.open(PLAIN);
-  return (await c.match(name)) || fetch(name);
+  return (await c.match(name)) || fetch(name, { cache: 'reload' });
 }
 
 const b64 = (s) => Uint8Array.from(atob(s), (c) => c.charCodeAt(0));
