@@ -7,9 +7,9 @@
  */
 'use strict';
 
-const VERSION = '98eb04a5858b';
+const VERSION = 'd2e81ee86987';
 // (what belongs to this version: bundle.bin's SHA-256, and the lock's own number for it)
-const BUNDLE = 'k2pXK2fmsv9ZnJLCm2t/rKyFDrQ9Av7AfVnB0Z0iMLM=', IV = 'RhaPlskoUNeKdF+A';
+const BUNDLE = 'Ud09T11aANrzBONsgETvpaeRqPguhlS5sh0jVZ83g1I=', IV = 'lLZISlZFz8Umwe0F';
 const PLAIN = 'monster-plain-' + VERSION;
 const PLAIN_FILES = ['./', 'lock.json', 'bundle.bin', 'manifest.webmanifest', 'icon-180.png', 'icon-192.png', 'icon-512.png'];
 const SCOPE = new URL(self.registration.scope);
@@ -56,7 +56,11 @@ async function plainFile(name) {
   return (await c.match(name)) || fetch(name, { cache: 'reload' });
 }
 
-const b64 = (s) => Uint8Array.from(atob(s), (c) => c.charCodeAt(0));
+const b64 = (s) => {
+  const t = atob(s), n = t.length, out = new Uint8Array(n);
+  for (let i = 0; i < n; i++) out[i] = t.charCodeAt(i);
+  return out;
+};
 
 /** The site, opened with the key: its service worker's handle() and message(), or null when locked. */
 async function open() {
@@ -67,7 +71,15 @@ async function open() {
   const plain = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: b64(lock.bundleIv) }, k, sealed);
   const list = JSON.parse(new TextDecoder().decode(plain));
   const files = {};
-  for (const p of Object.keys(list)) files[p] = b64(list[p]);
+  // (each file made ready when it is asked for: all of them at once kept the screen black as Monster opened)
+  for (const p of Object.keys(list)) {
+    Object.defineProperty(files, p, { configurable: true, enumerable: true, get() {
+      const v = b64(list[p]);
+      Object.defineProperty(files, p, { value: v, enumerable: true });
+      list[p] = null;
+      return v;
+    } });
+  }
   const code = new TextDecoder().decode(files['sw.js']);
   return new Function('MONSTER_FILES', 'MONSTER_SCOPE', code + '\n;return { handle: handle, message: message };')(files, SCOPE.href);
 }
