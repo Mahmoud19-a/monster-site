@@ -7,20 +7,20 @@
  */
 'use strict';
 
-const VERSION = 'd2e81ee86987';
-// (what belongs to this version: bundle.bin's SHA-256, and the lock's own number for it)
-const BUNDLE = 'Ud09T11aANrzBONsgETvpaeRqPguhlS5sh0jVZ83g1I=', IV = 'lLZISlZFz8Umwe0F';
+const VERSION = '494f25d7d481';
+// (what belongs to this version: bundle.bin's and rest.bin's SHA-256, and the lock's own number for it)
+const BUNDLE = 'b61xDbfQ4ycz43io3m8FCQaLzCUP/09J/jb+CvDKczc=', IV = 'poZ2LF4KpQpS5G7i', REST = 'KJY7aHC/X7acjegXGAHSSdqF7XD65ktD5oLD+Ldu954=';
 const PLAIN = 'monster-plain-' + VERSION;
-const PLAIN_FILES = ['./', 'lock.json', 'bundle.bin', 'manifest.webmanifest', 'icon-180.png', 'icon-192.png', 'icon-512.png'];
+const PLAIN_FILES = ['./', 'lock.json', 'bundle.bin', 'rest.bin', 'manifest.webmanifest', 'icon-180.png', 'icon-192.png', 'icon-512.png'];
 const SCOPE = new URL(self.registration.scope);
 
 /** All of one version came? While a new one is being put on the site, a file of the old one can still be given: then this
  *  version is not taken yet (the phone keeps the one it has, and asks again later). */
 async function whole() {
   const c = await caches.open(PLAIN);
-  const sum = new Uint8Array(await crypto.subtle.digest('SHA-256', await (await c.match('bundle.bin')).arrayBuffer()));
+  const sum = async (n) => btoa(String.fromCharCode(...new Uint8Array(await crypto.subtle.digest('SHA-256', await (await c.match(n)).arrayBuffer()))));
   const lock = await (await c.match('lock.json')).json();
-  if (btoa(String.fromCharCode(...sum)) === BUNDLE && lock.bundleIv === IV) return;
+  if (await sum('bundle.bin') === BUNDLE && await sum('rest.bin') === REST && lock.bundleIv === IV) return;
   await caches.delete(PLAIN);
   throw new Error('Monster: files of two versions');
 }
@@ -56,31 +56,34 @@ async function plainFile(name) {
   return (await c.match(name)) || fetch(name, { cache: 'reload' });
 }
 
-const b64 = (s) => {
-  const t = atob(s), n = t.length, out = new Uint8Array(n);
-  for (let i = 0; i < n; i++) out[i] = t.charCodeAt(i);
-  return out;
-};
+/** What one of the locked packs holds (lock/build.py, pack): path -> a function that gives the file, each unpacked
+ *  only when it is asked for (Monster opens with two or three of them). */
+async function unpack(name, iv, k) {
+  const sealed = await (await plainFile(name)).arrayBuffer();
+  const plain = new Uint8Array(await crypto.subtle.decrypt({ name: 'AES-GCM', iv: Uint8Array.from(atob(iv), (c) => c.charCodeAt(0)) }, k, sealed));
+  const n = new DataView(plain.buffer).getUint32(0), head = JSON.parse(new TextDecoder().decode(plain.subarray(4, 4 + n))), files = {};
+  for (const [p, at, size] of head.files) {
+    let ready = null;
+    files[p] = () => ready || (ready = new Response(new Blob([plain.subarray(4 + n + at, 4 + n + at + size)]).stream()
+      .pipeThrough(new DecompressionStream('gzip'))).arrayBuffer().then((b) => new Uint8Array(b)));
+  }
+  return { files, more: head.more || null };
+}
 
 /** The site, opened with the key: its service worker's handle() and message(), or null when locked. */
 async function open() {
   const k = await key();
   if (!k) return null;
-  const lock = await (await plainFile('lock.json')).json();
-  const sealed = await (await plainFile('bundle.bin')).arrayBuffer();
-  const plain = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: b64(lock.bundleIv) }, k, sealed);
-  const list = JSON.parse(new TextDecoder().decode(plain));
-  const files = {};
-  // (each file made ready when it is asked for: all of them at once kept the screen black as Monster opened)
-  for (const p of Object.keys(list)) {
-    Object.defineProperty(files, p, { configurable: true, enumerable: true, get() {
-      const v = b64(list[p]);
-      Object.defineProperty(files, p, { value: v, enumerable: true });
-      list[p] = null;
-      return v;
-    } });
+  const { files, more } = await unpack('bundle.bin', IV, k);
+  // (what is seldom needed, big: in a pack of its own, opened the first time one of its files is asked for)
+  let rest = null;
+  for (const p of more.files) {
+    files[p] = () => {
+      if (!rest) { rest = unpack('rest.bin', more.iv, k); rest.catch(() => { rest = null; }); }
+      return rest.then((r) => r.files[p]());
+    };
   }
-  const code = new TextDecoder().decode(files['sw.js']);
+  const code = new TextDecoder().decode(await files['sw.js']());
   return new Function('MONSTER_FILES', 'MONSTER_SCOPE', code + '\n;return { handle: handle, message: message };')(files, SCOPE.href);
 }
 
