@@ -7,9 +7,9 @@
  */
 'use strict';
 
-const VERSION = '486ef0214999';
+const VERSION = '80e63cbdadfb';
 // (what belongs to this version: bundle.bin's and rest.bin's SHA-256, and the lock's own number for it)
-const BUNDLE = 'ITWlpMuBUxgooX6p0vuHNN09cdp6DEg9LtsAtM8hc/8=', IV = '+Fwv2BVVuBNgaSy2', REST = 'RcOvJruDcoFOymKAP8j89NPAQujkT44gpzxvRT+CgGc=';
+const BUNDLE = 'Q1N3FUlfwHt3zGm9vhKVdZhhmpcUb3sLGmPdK+QVpys=', IV = '3hMnNZUUVTm3sMCg', REST = 'ughjdC8ULxs7dzKx2j0KFPeQ0owpbPgkPg/v1SiwRtM=';
 const PLAIN = 'monster-plain-' + VERSION;
 const PLAIN_FILES = ['./', 'lock.json', 'bundle.bin', 'rest.bin', 'manifest.webmanifest', 'icon-180.png', 'icon-192.png', 'icon-512.png'];
 const SCOPE = new URL(self.registration.scope);
